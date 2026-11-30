@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="uk" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TXT//ARC — Текстовий Архіватор</title>
+  <!-- Google Fonts: Syne (Display Brutalist) & Space Mono (Technical Monospace) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#0c0c0c',
+            surface: '#121211',
+            fg: '#f4f4f0',
+            muted: '#6e6e6a',
+            accent: '#d4ff00',
+            border: '#262624',
+          },
+          fontFamily: {
+            display: ['Syne', 'sans-serif'],
+            mono: ['Space Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      border-radius: 2px;
+    }
+    body {
+      background-color: #0c0c0c;
+      color: #f4f4f0;
+      font-family: 'Space Mono', monospace;
+      overflow-x: hidden;
+    }
+    ::selection {
+      background: #d4ff00;
+      color: #0c0c0c;
+    }
+    /* Кастомний скролбар у бруталістичному стилі */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0c0c0c;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #262624;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #d4ff00;
+    }
+    .btn-brutal {
+      transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .btn-brutal:active {
+      transform: translateY(1px);
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    .live-dot {
+      animation: pulse-dot 2s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-accent selection:text-bg">
+
+  <!-- Спливаюче повідомлення (замість alert) -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 hidden bg-accent text-bg font-mono text-xs font-bold uppercase tracking-wider px-4 py-3 border border-bg shadow-2xl transition-all">
+    <span id="toastMsg">Операцію виконано</span>
+  </div>
+
+  <!-- Верхній хедер у стилі lue.studio -->
+  <header class="border-b border-border px-5 md:px-8 py-5 flex flex-wrap justify-between items-center gap-4 bg-bg/95 sticky top-0 z-30 backdrop-blur-sm">
+    <div class="flex items-center gap-4">
+      <div class="font-display font-extrabold text-2xl md:text-4xl tracking-tighter uppercase leading-none select-none">
+        TXT<span class="text-accent">//</span>ARC
+      </div>
+      <span class="hidden sm:inline-flex items-center gap-2 text-[11px] text-muted uppercase tracking-widest border border-border px-2.5 py-1 bg-surface">
+        <span class="w-2 h-2 rounded-full bg-accent live-dot"></span>
+        Lossless Engine v2.4
+      </span>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <div class="text-[11px] text-muted uppercase tracking-widest border border-border px-3 py-1.5">
+        CS PROJECT // БЕЗВТРАТНЕ СТИСНЕННЯ
+      </div>
+    </div>
+  </header>
+
+  <!-- Панель керування та вибору алгоритму -->
+  <section class="border-b border-border px-5 md:px-8 py-4 bg-[#10100f] flex flex-wrap items-center justify-between gap-4">
+    <!-- Перемикач алгоритмів -->
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-xs uppercase text-muted tracking-wider mr-2">Алгоритм:</span>
+      <button data-algo="lzw" class="algo-btn btn-brutal text-xs uppercase px-3.5 py-2 border border-fg bg-fg text-bg font-bold">
+        01. LZW (Словник)
+      </button>
+      <button data-algo="rle" class="algo-btn btn-brutal text-xs uppercase px-3.5 py-2 border border-border text-fg hover:border-fg bg-transparent">
+        02. RLE (Серії)
+      </button>
+      <button data-algo="gzip" class="algo-btn btn-brutal text-xs uppercase px-3.5 py-2 border border-border text-fg hover:border-fg bg-transparent">
+        03. DEFLATE / GZIP
+      </button>
+    </div>
+
+    <!-- Головні дії -->
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="btnSample" class="btn-brutal text-xs uppercase px-3.5 py-2 border border-border text-fg hover:border-accent hover:text-accent">
+        Тестовий текст
+      </button>
+      <label class="btn-brutal text-xs uppercase px-3.5 py-2 border border-border text-fg hover:border-fg cursor-pointer inline-flex items-center gap-1.5">
+        <span>Завантажити .TXT</span>
+        <input type="file" id="fileInput" accept=".txt,.json,.csv,.md,.html" class="hidden">
+      </label>
+      <button id="btnCompress" class="btn-brutal text-xs uppercase px-4 py-2 border border-accent bg-accent text-bg font-bold hover:bg-[#bfe600]">
+        Стиснути ↓
+      </button>
+      <button id="btnDecompress" class="btn-brutal text-xs uppercase px-4 py-2 border border-border text-fg hover:border-fg bg-surface">
+        Розпакувати ↑
+      </button>
+    </div>
+  </section>
+
+  <!-- 4 Картки Метрик -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 border-b border-border bg-bg">
+    <!-- Вхідний розмір -->
+    <div class="p-5 md:p-7 border-r border-b lg:border-b-0 border-border flex flex-col justify-between">
+      <div class="text-[11px] uppercase tracking-widest text-muted mb-2 flex justify-between">
+        <span>Вхідний розмір (UTF-8)</span>
+        <span>RAW</span>
+      </div>
+      <div id="statOrig" class="font-display font-extrabold text-2xl md:text-4xl tracking-tight">0 B</div>
+      <div id="statOrigBits" class="text-[11px] text-muted mt-1">0 біт інформації</div>
+    </div>
+
+    <!-- Розмір архіву -->
+    <div class="p-5 md:p-7 lg:border-r border-b lg:border-b-0 border-border flex flex-col justify-between">
+      <div class="text-[11px] uppercase tracking-widest text-muted mb-2 flex justify-between">
+        <span>Розмір архіву</span>
+        <span>ARC</span>
+      </div>
+      <div id="statComp" class="font-display font-extrabold text-2xl md:text-4xl tracking-tight">0 B</div>
+      <div id="statCompFormat" class="text-[11px] text-muted mt-1">Префікс: LZW1</div>
+    </div>
+
+    <!-- Економія + Прогрес-бар -->
+    <div class="p-5 md:p-7 border-r border-border flex flex-col justify-between">
+      <div class="text-[11px] uppercase tracking-widest text-muted mb-2 flex justify-between">
+        <span>Економія місця</span>
+        <span>RATIO</span>
+      </div>
+      <div id="statRatio" class="font-display font-extrabold text-2xl md:text-4xl tracking-tight text-accent">0.0%</div>
+      <div class="w-full h-1.5 bg-surface border border-border mt-2 overflow-hidden">
+        <div id="ratioBar" class="h-full bg-accent transition-all duration-300" style="width: 50%"></div>
+      </div>
+    </div>
+
+    <!-- Час виконання та ентропія -->
+    <div class="p-5 md:p-7 flex flex-col justify-between">
+      <div class="text-[11px] uppercase tracking-widest text-muted mb-2 flex justify-between">
+        <span>Час та Ентропія Шеннона</span>
+        <span>PERF</span>
+      </div>
+      <div id="statTime" class="font-display font-extrabold text-2xl md:text-4xl tracking-tight">0.0 ms</div>
+      <div id="statEntropy" class="text-[11px] text-muted mt-1">Ентропія: 0.00 біт/симв</div>
+    </div>
+  </section>
+
+  <!-- Робоча область: 2 колонки -->
+  <main class="grid grid-cols-1 lg:grid-cols-2 flex-1 border-b border-border">
+    <!-- Ліва колонка: Вихідний текст -->
+    <div class="p-5 md:p-8 border-b lg:border-b-0 lg:border-r border-border flex flex-col gap-4">
+      <div class="flex justify-between items-baseline border-b border-border pb-3">
+        <h2 class="font-display font-bold text-lg md:text-xl uppercase tracking-tight">
+          01 <span class="text-accent">/</span> Вихідний текст
+        </h2>
+        <span id="rawCounter" class="text-xs text-accent">0 символів</span>
+      </div>
+
+      <textarea 
+        id="inputText" 
+        rows="11"
+        placeholder="Введіть або вставте текст сюди для архівації..."
+        class="w-full flex-1 bg-surface border border-border p-4 text-sm text-fg focus:outline-none focus:border-accent resize-y leading-relaxed"
+      ></textarea>
+
+      <div class="flex justify-between items-center pt-1">
+        <span class="text-[11px] text-muted uppercase">Кодування: UTF-8 (Кирилиця + ASCII)</span>
+        <button id="btnClear" class="btn-brutal text-xs uppercase px-3 py-1.5 border border-border text-muted hover:text-fg hover:border-fg">
+          Очистити поле
+        </button>
+      </div>
+    </div>
+
+    <!-- Права колонка: Архівний код -->
+    <div class="p-5 md:p-8 flex flex-col gap-4">
+      <div class="flex justify-between items-baseline border-b border-border pb-3">
+        <h2 class="font-display font-bold text-lg md:text-xl uppercase tracking-tight">
+          02 <span class="text-accent">/</span> Архівний код
+        </h2>
+        <span id="arcCounter" class="text-xs text-accent">Очікування...</span>
+      </div>
+
+      <textarea 
+        id="outputText" 
+        rows="11"
+        placeholder="Тут з'явиться стиснутий код або вставте існуючий архів (LZW1:... / RLE1:... / GZP1:...) і натисніть «Розпакувати ↑»"
+        class="w-full flex-1 bg-surface border border-border p-4 text-sm text-fg focus:outline-none focus:border-accent resize-y leading-relaxed break-all"
+      ></textarea>
+
+      <div class="flex flex-wrap justify-between items-center gap-2 pt-1">
+        <span id="detectedBadge" class="text-[11px] text-muted uppercase">Формат контейнера: LZW1 + Base64</span>
+        <div class="flex gap-2">
+          <button id="btnCopy" class="btn-brutal text-xs uppercase px-3.5 py-1.5 border border-border text-fg hover:border-fg">
+            Копіювати код
+          </button>
+          <button id="btnDownload" class="btn-brutal text-xs uppercase px-3.5 py-1.5 border border-accent bg-accent text-bg font-bold hover:bg-[#bfe600]">
+            Завантажити .tarc
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Секція 03: Аналізатор частоти символів та пояснення алгоритму для захисту проєкту -->
+  <section class="border-b border-border px-5 md:px-8 py-6 bg-[#0f0f0e]">
+    <div class="flex flex-wrap justify-between items-baseline gap-2 border-b border-border pb-3 mb-5">
+      <h3 class="font-display font-bold text-base md:text-lg uppercase tracking-tight">
+        03 <span class="text-accent">/</span> Аналізатор частоти символів та структури (Топ-8)
+      </h3>
+      <span id="algoDescription" class="text-xs text-muted">
+        LZW (Lempel-Ziv-Welch): замінює повторювані фрази та підрядки динамічними кодами словника.
+      </span>
+    </div>
+
+    <!-- Гістограма частот символів -->
+    <div id="freqGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+      <!-- Заповнюється динамічно через JS -->
+    </div>
+  </section>
+
+  <!-- Футер -->
+  <footer class="px-5 md:px-8 py-4 text-[11px] text-muted flex flex-wrap justify-between items-center gap-2 uppercase tracking-wider">
+    <div>TXT//ARC — ІНЖЕНЕРНИЙ ПРОЄКТ З ІНФОРМАТИКИ</div>
+    <div>LOSSLESS DATA COMPRESSION // LZW • RLE • DEFLATE</div>
+  </footer>
+
+  <!-- Логіка Архіватора -->
+  <script>
+    /**
+     * Допоміжна функція для показу спливаючого повідомлення (без alert)
+     */
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMsg');
+      toastMsg.textContent = message;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+
+    /**
+     * Обчислення ентропії Шеннона (біт на символ)
+     */
+    function calculateShannonEntropy(str) {
+      if (!str || str.length === 0) return 0;
+      const freq = {};
+      for (const ch of str) {
+        freq[ch] = (freq[ch] || 0) + 1;
+      }
+      const len = str.length;
+      let entropy = 0;
+      for (const ch in freq) {
+        const p = freq[ch] / len;
+        entropy -= p * Math.log2(p);
+      }
+      return entropy;
+    }
+
+    /**
+     * ЯДРО АРХІВАТОРА: 3 АЛГОРИТМИ СТИСНЕННЯ БЕЗ ВТРАТ
+     */
+    const Codecs = {
+      // 1. LZW (Lempel-Ziv-Welch) з підтримкою UTF-8 та бінарним пакуванням
+      lzw: {
+        label: "LZW1 + Base64",
+        desc: "LZW (Lempel-Ziv-Welch): будує динамічний словник підрядків на льоту. Ідеальний для текстів з повторюваними словами.",
+        compress(uncompressed) {
+          if (!uncompressed) return "";
+          const dict = new Map();
+          let dictSize = 256;
+          for (let i = 0; i < 256; i++) {
+            dict.set(String.fromCharCode(i), i);
+          }
+
+          const utf8Bytes = new TextEncoder().encode(uncompressed);
+          let w = "";
+          const result = [];
+
+          for (let i = 0; i < utf8Bytes.length; i++) {
+            const c = String.fromCharCode(utf8Bytes[i]);
+            const wc = w + c;
+            if (dict.has(wc)) {
+              w = wc;
+            } else {
+              result.push(dict.get(w));
+              if (dictSize < 65535) {
+                dict.set(wc, dictSize++);
+              }
+              w = c;
+            }
+          }
+          if (w !== "") {
+            result.push(dict.get(w));
+          }
+
+          const uint16 = new Uint16Array(result);
+          const bytes = new Uint8Array(uint16.buffer);
+          let binary = "";
+          for (let i = 0; i < bytes.byteLength; i++) {
+            binary += String.fromCharCode(bytes[i]);
+          }
+          return "LZW1:" + btoa(binary);
+        },
+
+        decompress(compressed) {
+          if (!compressed) return "";
+          const clean = compressed.replace(/^LZW1:/, "").trim();
+          const binary = atob(clean);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          const codes = new Uint16Array(bytes.buffer);
+          if (codes.length === 0) return "";
+
+          const dict = new Map();
+          let dictSize = 256;
+          for (let i = 0; i < 256; i++) {
+            dict.set(i, String.fromCharCode(i));
+          }
+
+          let w = String.fromCharCode(codes[0]);
+          let resultStr = w;
+
+          for (let i = 1; i < codes.length; i++) {
+            const k = codes[i];
+            let entry;
+            if (dict.has(k)) {
+              entry = dict.get(k);
+            } else if (k === dictSize) {
+              entry = w + w.charAt(0);
+            } else {
+              throw new Error("Некоректний код у словнику LZW");
+            }
+
+            resultStr += entry;
+            if (dictSize < 65535) {
+              dict.set(dictSize++, w + entry.charAt(0));
+            }
+            w = entry;
+          }
+
+          const outBytes = new Uint8Array(resultStr.length);
+          for (let i = 0; i < resultStr.length; i++) {
+            outBytes[i] = resultStr.charCodeAt(i);
+          }
+          return new TextDecoder().decode(outBytes);
+        }
+      },
+
+      // 2. RLE (Run-Length Encoding) — Кодування довжин серій
+      rle: {
+        label: "RLE1 (Серії повторів)",
+        desc: "RLE (Run-Length Encoding): замінює ланцюжки однакових символів на лічильник ~N#Символ. Максимальний ефект на повторах.",
+        compress(str) {
+          if (!str) return "";
+          return "RLE1:" + str.replace(/(.)\1{2,}/g, (match, char) => {
+            return `~${match.length}#${char}`;
+          });
+        },
+        decompress(str) {
+          if (!str) return "";
+          const clean = str.replace(/^RLE1:/, "");
+          return clean.replace(/~(\d+)#([\s\S])/g, (_, count, char) => {
+            return char.repeat(parseInt(count, 10));
+          });
+        }
+      },
+
+      // 3. DEFLATE / GZIP (LZ77 + Дерево Гаффмана)
+      gzip: {
+        label: "GZP1 (DEFLATE Stream)",
+        desc: "DEFLATE (GZIP): промисловий стандарт архівації (поєднання алгоритму LZ77 та кодів Гаффмана).",
+        async compress(str) {
+          if (!str) return "";
+          if (typeof CompressionStream === "undefined") {
+            return Codecs.lzw.compress(str);
+          }
+          const stream = new Blob([str]).stream();
+          const compressedStream = stream.pipeThrough(new CompressionStream("gzip"));
+          const buf = await new Response(compressedStream).arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          let binary = "";
+          for (let i = 0; i < bytes.length; i++) {
+            binary += String.fromCharCode(bytes[i]);
+          }
+          return "GZP1:" + btoa(binary);
+        },
+        async decompress(str) {
+          if (!str) return "";
+          const clean = str.replace(/^GZP1:/, "").trim();
+          const binary = atob(clean);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          const stream = new Blob([bytes]).stream();
+          const decompressedStream = stream.pipeThrough(new DecompressionStream("gzip"));
+          return await new Response(decompressedStream).text();
+        }
+      }
+    };
+
+    /**
+     * СТАН ТА ЕЛЕМЕНТИ ІНТЕРФЕЙСУ
+     */
+    let currentAlgo = "lzw";
+
+    const els = {
+      input: document.getElementById("inputText"),
+      output: document.getElementById("outputText"),
+      statOrig: document.getElementById("statOrig"),
+      statOrigBits: document.getElementById("statOrigBits"),
+      statComp: document.getElementById("statComp"),
+      statCompFormat: document.getElementById("statCompFormat"),
+      statRatio: document.getElementById("statRatio"),
+      ratioBar: document.getElementById("ratioBar"),
+      statTime: document.getElementById("statTime"),
+      statEntropy: document.getElementById("statEntropy"),
+      rawCounter: document.getElementById("rawCounter"),
+      arcCounter: document.getElementById("arcCounter"),
+      algoDesc: document.getElementById("algoDescription"),
+      detectedBadge: document.getElementById("detectedBadge"),
+      freqGrid: document.getElementById("freqGrid"),
+      algoBtns: document.querySelectorAll(".algo-btn"),
+      fileInput: document.getElementById("fileInput")
+    };
+
+    function formatBytes(bytes) {
+      if (bytes === 0) return "0 B";
+      if (bytes < 1024) return bytes + " B";
+      return (bytes / 1024).toFixed(2) + " KB";
+    }
+
+    function getByteSize(str) {
+      return new TextEncoder().encode(str).length;
+    }
+
+    /**
+     * Візуалізація Топ-8 найчастіших символів для захисту проєкту
+     */
+    function renderFrequencyChart(str) {
+      if (!str || str.length === 0) {
+        els.freqGrid.innerHTML = `<div class="col-span-full text-xs text-muted py-2">Введіть текст для побудови карти частот символів...</div>`;
+        return;
+      }
+
+      const counts = {};
+      for (const ch of str) {
+        const label = ch === " " ? "ПРОБІЛ" : ch === "\n" ? "ENTER" : ch === "\t" ? "TAB" : ch;
+        counts[label] = (counts[label] || 0) + 1;
+      }
+
+      const sorted = Object.entries(counts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8);
+
+      const maxCount = sorted[0] ? sorted[0][1] : 1;
+
+      els.freqGrid.innerHTML = sorted.map(([char, count]) => {
+        const pct = ((count / str.length) * 100).toFixed(1);
+        const barWidth = Math.max(8, Math.round((count / maxCount) * 100));
+        return `
+          <div class="border border-border bg-surface p-3 flex flex-col justify-between">
+            <div class="flex justify-between items-center mb-2">
+              <span class="font-display font-bold text-sm text-accent bg-bg px-2 py-0.5 border border-border">${char}</span>
+              <span class="text-[11px] text-muted">${count}× (${pct}%)</span>
+            </div>
+            <div class="w-full h-1.5 bg-bg overflow-hidden">
+              <div class="h-full bg-fg" style="width: ${barWidth}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    /**
+     * Оновлення всіх метрик
+     */
+    function updateMetrics(origStr, compStr, timeMs) {
+      const origBytes = getByteSize(origStr);
+      const compBytes = getByteSize(compStr);
+      const entropy = calculateShannonEntropy(origStr);
+
+      els.statOrig.textContent = formatBytes(origBytes);
+      els.statOrigBits.textContent = `${(origBytes * 8).toLocaleString('uk-UA')} біт вихідних даних`;
+
+      els.statComp.textContent = formatBytes(compBytes);
+      els.statCompFormat.textContent = `Контейнер: ${Codecs[currentAlgo].label}`;
+      els.detectedBadge.textContent = `Формат контейнера: ${Codecs[currentAlgo].label}`;
+
+      els.rawCounter.textContent = `${origStr.length} симв. // ${formatBytes(origBytes)}`;
+      els.arcCounter.textContent = `${compStr.length} симв. // ${formatBytes(compBytes)}`;
+      els.statTime.textContent = `${timeMs.toFixed(2)} ms`;
+      els.statEntropy.textContent = `Ентропія Шеннона: ${entropy.toFixed(2)} біт/симв`;
+
+      if (origBytes > 0 && compBytes > 0) {
+        const saving = ((1 - compBytes / origBytes) * 100).toFixed(1);
+        const isPositive = parseFloat(saving) >= 0;
+        els.statRatio.textContent = isPositive ? `-${saving}%` : `+${Math.abs(saving)}%`;
+        els.statRatio.className = `font-display font-extrabold text-2xl md:text-4xl tracking-tight ${isPositive ? 'text-accent' : 'text-fg'}`;
+        const ratioPct = Math.min(100, Math.max(5, Math.round((compBytes / origBytes) * 100)));
+        els.ratioBar.style.width = `${100 - ratioPct + 10}%`;
+      } else {
+        els.statRatio.textContent = "0.0%";
+        els.ratioBar.style.width = "0%";
+      }
+
+      renderFrequencyChart(origStr);
+    }
+
+    /**
+     * Виконання стиснення
+     */
+    async function runCompression() {
+      const text = els.input.value;
+      if (!text) {
+        updateMetrics("", "", 0);
+        return;
+      }
+      const t0 = performance.now();
+      try {
+        const compressed = await Codecs[currentAlgo].compress(text);
+        const t1 = performance.now();
+        els.output.value = compressed;
+        updateMetrics(text, compressed, t1 - t0);
+      } catch (err) {
+        showToast("Помилка стиснення: " + err.message);
+      }
+    }
+
+    /**
+     * Виконання розпакування (автоматично визначає алгоритм за префіксом)
+     */
+    async function runDecompression() {
+      const code = els.output.value.trim();
+      if (!code) {
+        showToast("Вставте код архіву в праве поле");
+        return;
+      }
+
+      let detectedAlgo = currentAlgo;
+      if (code.startsWith("LZW1:")) detectedAlgo = "lzw";
+      else if (code.startsWith("RLE1:")) detectedAlgo = "rle";
+      else if (code.startsWith("GZP1:")) detectedAlgo = "gzip";
+
+      setActiveAlgoUI(detectedAlgo);
+
+      const t0 = performance.now();
+      try {
+        const restored = await Codecs[detectedAlgo].decompress(code);
+        const t1 = performance.now();
+        els.input.value = restored;
+        updateMetrics(restored, code, t1 - t0);
+        showToast(`Успішно розпаковано (${detectedAlgo.toUpperCase()})`);
+      } catch (err) {
+        showToast("Помилка розпакування: перевірте цілісність архіву");
+      }
+    }
+
+    function setActiveAlgoUI(algoKey) {
+      currentAlgo = algoKey;
+      els.algoBtns.forEach(btn => {
+        if (btn.dataset.algo === algoKey) {
+          btn.className = "algo-btn btn-brutal text-xs uppercase px-3.5 py-2 border border-fg bg-fg text-bg font-bold";
+        } else {
+          btn.className = "algo-btn btn-brutal text-xs uppercase px-3.5 py-2 border border-border text-fg hover:border-fg bg-transparent";
+        }
+      });
+      els.algoDesc.textContent = Codecs[currentAlgo].desc;
+    }
+
+    // Обробники подій для кнопок вибору алгоритму
+    els.algoBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        setActiveAlgoUI(btn.dataset.algo);
+        runCompression();
+      });
+    });
+
+    document.getElementById("btnCompress").addEventListener("click", () => {
+      runCompression();
+      showToast(`Стиснуто алгоритмом ${currentAlgo.toUpperCase()}`);
+    });
+
+    document.getElementById("btnDecompress").addEventListener("click", runDecompression);
+
+    // Живий перерахунок при редагуванні тексту
+    els.input.addEventListener("input", () => {
+      runCompression();
+    });
+
+    // Завантаження демонстраційного тексту
+    function loadSampleText() {
+      const sample = 
+`СИСТЕМНИЙ ПРОТОКОЛ АРХІВАЦІЇ ДАНИХ // ПРОЄКТ З ІНФОРМАТИКИ
+========================================================================
+Стиснення даних без втрат (Lossless Data Compression) — це клас алгоритмів перетворення інформації, за якого оригінальні дані повністю відновлюються біт у біт після циклу декомпресії.
+
+1. СЛОВНИКОВИЙ ПАТЕРН ДЛЯ LZW ТА DEFLATE (ПОВТОРЮВАНІ ЛЕКСЕМИ):
+Інформатика досліджує алгоритми стиснення тексту та теорію інформації.
+Інформатика досліджує алгоритми стиснення тексту та теорію інформації.
+Інформатика досліджує алгоритми стиснення тексту та теорію інформації.
+Алгоритм Лемпеля-Зіва-Велча будує таблицю фраз динамічно без збереження словника у файлі!
+Алгоритм Лемпеля-Зіва-Велча будує таблицю фраз динамічно без збереження словника у файлі!
+
+2. СЕРІЙНИЙ ПАТЕРН ДЛЯ АЛГОРИТМУ RLE (RUN-LENGTH ENCODING):
+АААААААААААААААААААААААААААААА ББББББББББББББББББББББББББББББ
+00000000000000000000000000000000000000001111111111111111111111111111111111111111
+########################################========================================`;
+
+      els.input.value = sample;
+      runCompression();
+    }
+
+    document.getElementById("btnSample").addEventListener("click", () => {
+      loadSampleText();
+      showToast("Завантажено тестовий набір даних");
+    });
+
+    // Завантаження локального .TXT файлу
+    els.fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        els.input.value = ev.target.result;
+        runCompression();
+        showToast(`Файл "${file.name}" завантажено`);
+      };
+      reader.readAsText(file);
+    });
+
+    // Очищення полів
+    document.getElementById("btnClear").addEventListener("click", () => {
+      els.input.value = "";
+      els.output.value = "";
+      updateMetrics("", "", 0);
+      showToast("Робочу область очищено");
+    });
+
+    // Копіювання архівного коду (сумісне з iframe)
+    document.getElementById("btnCopy").addEventListener("click", () => {
+      if (!els.output.value) return;
+      els.output.select();
+      document.execCommand("copy");
+      window.getSelection().removeAllRanges();
+      showToast("Архівний код скопійовано в буфер обміну ✓");
+    });
+
+    // Експорт файлу .tarc
+    document.getElementById("btnDownload").addEventListener("click", () => {
+      if (!els.output.value) {
+        showToast("Немає даних для збереження");
+        return;
+      }
+      const blob = new Blob([els.output.value], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `archive_${currentAlgo}_${Date.now()}.tarc`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Файл .tarc збережено");
+    });
+
+    // Автоматичний запуск із тестовим текстом при відкритті прев'ю
+    window.onload = function () {
+      loadSampleText();
+    };
+  </script>
+</body>
+</html>

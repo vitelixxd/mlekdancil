@@ -1,0 +1,368 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Зламувач шифрів</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: sticky input on top, left list of ciphers, right panel with params and results */
+:root{
+  --bg:#f3f4f1; --panel:#ffffff; --ink:#1b2320; --muted:#5f6b66; --line:#d6dbd6;
+  --accent:#0b7a5c; --accent-ink:#ffffff; --warn:#b45309; --good:#15803d; --code:#eef1ee;
+  --font-body:"IBM Plex Sans",system-ui,sans-serif; --font-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1512; --panel:#161e1a; --ink:#dfe8e3; --muted:#8a9b93; --line:#27332d;
+  --accent:#3ddc97; --accent-ink:#06150e; --warn:#f0b04a; --good:#4ade80; --code:#0c120f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1512; --panel:#161e1a; --ink:#dfe8e3; --muted:#8a9b93; --line:#27332d;
+  --accent:#3ddc97; --accent-ink:#06150e; --warn:#f0b04a; --good:#4ade80; --code:#0c120f; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5;
+  padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-family:var(--font-mono);font-size:1.5rem;font-weight:600;margin:0;letter-spacing:-.02em;text-wrap:balance}
+h1 span{color:var(--accent)}
+.count{font-family:var(--font-mono);font-size:.8rem;color:var(--muted)}
+label.lbl{font-family:var(--font-mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);display:block;margin-bottom:6px}
+textarea,input,select{font-family:var(--font-mono);font-size:.9rem;color:var(--ink);background:var(--code);border:1px solid var(--line);border-radius:6px;padding:9px 10px;width:100%;min-width:0}
+textarea{min-height:110px;resize:vertical}
+textarea:focus,input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{font-family:var(--font-body);font-size:.9rem;font-weight:500;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.main{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;max-height:560px;overflow:auto;min-width:0}
+.list input{margin-bottom:8px}
+.grp{font-family:var(--font-mono);font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);padding:10px 8px 4px}
+.item{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:5px;padding:6px 8px;font-size:.88rem}
+.item:hover{background:var(--code)}
+.item.on{background:var(--accent);color:var(--accent-ink)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel h2{margin:0;font-size:1.05rem;font-family:var(--font-mono)}
+.panel p.d{margin:0;color:var(--muted);font-size:.88rem}
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.out{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px;font-family:var(--font-mono);font-size:.88rem;white-space:pre-wrap;word-break:break-word;min-height:64px}
+.res{display:flex;flex-direction:column;gap:8px}
+.r{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--code);min-width:0}
+.r .h{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;font-family:var(--font-mono);font-size:.72rem;color:var(--muted);margin-bottom:4px}
+.r .h b{color:var(--accent);font-weight:600}
+.r .t{font-family:var(--font-mono);font-size:.85rem;white-space:pre-wrap;word-break:break-word}
+.bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;width:90px;display:inline-block;vertical-align:middle}
+.bar i{display:block;height:100%;background:var(--good)}
+.hint{color:var(--muted);font-size:.82rem}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>шифр<span>.</span>зламувач</h1>
+    <div class="count" id="count"></div>
+  </header>
+  <div>
+    <label class="lbl" for="inp">Зашифрований текст</label>
+    <textarea id="inp" spellcheck="false">Wkh txlfn eurzq ira mxpsv ryhu wkh odcb grj</textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="auto">Авто-злам (усі шифри)</button>
+      <button id="run">Розшифрувати вибраним</button>
+      <button id="enc">Зашифрувати вибраним</button>
+      <button id="swap">Результат у вхід</button>
+      <span class="hint">Приклад: шифр Цезаря зі зсувом 3.</span>
+    </div>
+  </div>
+  <div class="main">
+    <div class="list"><input id="q" placeholder="Пошук шифру…" aria-label="Пошук шифру"><div id="cl"></div></div>
+    <div class="panel">
+      <div><h2 id="cn"></h2><p class="d" id="cd"></p></div>
+      <div class="params" id="params"></div>
+      <div id="outwrap"></div>
+    </div>
+  </div>
+</div>
+<script>
+const EN='abcdefghijklmnopqrstuvwxyz', UK='абвгґдеєжзиіїйклмнопрстуфхцчшщьюя';
+const FREQ={
+ en:{e:12.7,t:9.1,a:8.2,o:7.5,i:7,n:6.7,s:6.3,h:6.1,r:6,d:4.3,l:4,c:2.8,u:2.8,m:2.4,w:2.4,f:2.2,g:2,y:2,p:1.9,b:1.5,v:1,k:.8,j:.15,x:.15,q:.1,z:.07},
+ uk:{о:9.3,а:8.1,н:6.8,и:6.1,і:5.8,т:5.4,в:5.3,р:4.7,е:4.6,с:4.4,к:4,л:3.7,д:3.4,м:3.2,у:3.2,п:3.1,я:2.4,з:2.3,ь:2.1,г:1.5,б:1.5,й:1.4,ч:1.3,х:1.1,ц:.9,ї:.8,ш:.8,ж:.7,ю:.7,є:.6,щ:.4,ф:.3,ґ:.1}};
+const WORDS={en:'the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is was are were been has had did said'.split(' '),
+ uk:'і в не на я що він з як це але до так ми за по від його вона тут вже вони для бути мій той мати чи при ще під де був була було які який яка вас нас тому коли тільки дуже може все ти ми якщо між після без про там цей перед'.split(' ')};
+function score(t){
+  if(!t||!t.length)return -1e9;
+  let printable=0;for(const ch of t){const c=ch.codePointAt(0);if(c>=32&&c<127||c>=0x400&&c<=0x4ff||c==10||c==9||c==0x2019)printable++}
+  const pr=printable/[...t].length; if(pr<.9)return -500+pr*100;
+  const low=t.toLowerCase();let best=-1e9;
+  for(const lang of['en','uk']){
+    const al=lang=='en'?EN:UK;const cnt={};let n=0;
+    for(const ch of low){if(al.includes(ch)){cnt[ch]=(cnt[ch]||0)+1;n++}}
+    if(n<3)continue;
+    let chi=0;for(const ch of al){const e=(FREQ[lang][ch]||.05)/100*n,o=cnt[ch]||0;chi+=(o-e)*(o-e)/Math.max(e,.3)}
+    const words=low.split(/[^a-zа-яіїєґ']+/).filter(Boolean);let hit=0;
+    for(const w of words)if(WORDS[lang].includes(w))hit++;
+    const lf=n/[...t].length;
+    const s=-chi/n*10+(words.length?hit/words.length*60:0)+lf*10;
+    if(s>best)best=s;
+  }
+  return best>-1e9?best:-300;
+}
+const mod=(a,n)=>((a%n)+n)%n;
+function mapAlpha(text,fn,al){ // fn(index,pos)->new index; keeps case & other chars
+  let pos=0;let o='';
+  for(const ch of text){
+    const lo=ch.toLowerCase();const i=al.indexOf(lo);
+    if(i<0){o+=ch;continue}
+    const r=al[mod(fn(i,pos++),al.length)];
+    o+=ch!==lo?r.toUpperCase():r;
+  }
+  return o;
+}
+function alphaOf(p){return p.alpha=='uk'?UK:EN}
+function clean(k,al){return[...k.toLowerCase()].filter(c=>al.includes(c))}
+function gcd(a,b){return b?gcd(b,a%b):a}
+function inv(a,n){for(let i=1;i<n;i++)if(mod(a*i,n)==1)return i;return null}
+const u8=s=>new TextEncoder().encode(s);
+const fromBytes=b=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(b))}catch(e){return String.fromCharCode(...b)}};
+const ALPHA_P={id:'alpha',label:'Алфавіт',type:'select',opts:[['en','Латинський (26)'],['uk','Український (33)']],def:'en'};
+const KEY_P=(d='key')=>({id:'key',label:'Ключ',type:'text',def:d});
+const MORSE={a:'.-',b:'-...',c:'-.-.',d:'-..',e:'.',f:'..-.',g:'--.',h:'....',i:'..',j:'.---',k:'-.-',l:'.-..',m:'--',n:'-.',o:'---',p:'.--.',q:'--.-',r:'.-.',s:'...',t:'-',u:'..-',v:'...-',w:'.--',x:'-..-',y:'-.--',z:'--..',0:'-----',1:'.----',2:'..---',3:'...--',4:'....-',5:'.....',6:'-....',7:'--...',8:'---..',9:'----.','.':'.-.-.-',',':'--..--','?':'..--..','!':'-.-.--','/':'-..-.',':':'---...','-':'-....-','(':'-.--.',')':'-.--.-','@':'.--.-.','=':'-...-','+':'.-.-.','"':'.-..-.',"'":'.----.'};
+const MORSE_R=Object.fromEntries(Object.entries(MORSE).map(([k,v])=>[v,k]));
+const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const B32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const NATO='alfa bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu'.split(' ');
+const KEYB=['qwertyuiop','asdfghjkl','zxcvbnm'];
+const LEET={'4':'a','8':'b','3':'e','6':'g','1':'i','0':'o','5':'s','7':'t','2':'z','@':'a','$':'s','!':'i','|':'l','9':'g'};
+const ciphers=[];
+function add(id,name,group,desc,o){ciphers.push(Object.assign({id,name,group,desc,params:[]},o))}
+// ---------- Класичні шифри заміни ----------
+const shiftP={id:'shift',label:'Зсув',type:'number',def:3};
+add('caesar','Цезар','Шифри зсуву','Кожна літера зсунута на фіксовану кількість позицій.',{params:[ALPHA_P,shiftP],
+ dec:(t,p)=>mapAlpha(t,i=>i-p.shift,alphaOf(p)),enc:(t,p)=>mapAlpha(t,i=>i+ +p.shift,alphaOf(p)),
+ brute:t=>{const r=[];for(const a of['en','uk'])for(let s=1;s<(a=='en'?26:33);s++)r.push({label:`${a=='en'?'EN':'UK'} зсув ${s}`,text:mapAlpha(t,i=>i-s,a=='en'?EN:UK)});return r}});
+add('rot13','ROT13','Шифри зсуву','Цезар зі зсувом 13, шифрування і розшифрування однакові.',{auto:1,dec:t=>mapAlpha(t,i=>i+13,EN),enc:t=>mapAlpha(t,i=>i+13,EN)});
+add('rot5','ROT5 (цифри)','Шифри зсуву','Цифри зсуваються на 5.',{auto:1,dec:t=>t.replace(/\d/g,d=>(+d+5)%10),enc:t=>t.replace(/\d/g,d=>(+d+5)%10)});
+add('rot18','ROT18','Шифри зсуву','ROT13 для літер і ROT5 для цифр.',{auto:1,dec:t=>mapAlpha(t,i=>i+13,EN).replace(/\d/g,d=>(+d+5)%10),enc:t=>mapAlpha(t,i=>i+13,EN).replace(/\d/g,d=>(+d+5)%10)});
+const r47=t=>[...t].map(c=>{const n=c.charCodeAt(0);return n>=33&&n<=126?String.fromCharCode(33+(n-33+47)%94):c}).join('');
+add('rot47','ROT47','Шифри зсуву','Зсув на 47 серед видимих ASCII-символів.',{auto:1,dec:r47,enc:r47});
+add('asciishift','ASCII-зсув (брутфорс)','Шифри зсуву','Зсув кодів усіх друкованих символів.',{params:[shiftP],
+ dec:(t,p)=>[...t].map(c=>{const n=c.charCodeAt(0);return n>=32&&n<127?String.fromCharCode(32+mod(n-32-p.shift,95)):c}).join(''),
+ brute:t=>{const r=[];for(let s=1;s<95;s++)r.push({label:'зсув '+s,text:[...t].map(c=>{const n=c.charCodeAt(0);return n>=32&&n<127?String.fromCharCode(32+mod(n-32-s,95)):c}).join('')});return r}});
+const atb=(t)=>{let o=t;for(const al of[EN,UK])o=mapAlpha(o,i=>al.length-1-i,al);return o};
+add('atbash','Атбаш','Шифри зсуву','Алфавіт дзеркально перевернутий (A↔Z).',{auto:1,dec:atb,enc:atb});
+add('progressive','Прогресивний Цезар','Шифри зсуву','Зсув зростає з кожною літерою (Трітеміус).',{params:[ALPHA_P,{id:'shift',label:'Початковий зсув',type:'number',def:0}],
+ dec:(t,p)=>mapAlpha(t,(i,k)=>i-k-+p.shift,alphaOf(p)),enc:(t,p)=>mapAlpha(t,(i,k)=>i+k+ +p.shift,alphaOf(p)),
+ brute:t=>[0,1].map(s=>({label:'старт '+s,text:mapAlpha(t,(i,k)=>i-k-s,EN)}))});
+add('affine','Афінний','Шифри зсуву','E(x)=a·x+b mod 26. Брутфорс перебирає всі пари a, b.',{params:[{id:'a',label:'a',type:'number',def:5},{id:'b',label:'b',type:'number',def:8}],
+ dec:(t,p)=>{const ia=inv(mod(+p.a,26),26);return ia==null?'a має бути взаємно простим з 26':mapAlpha(t,i=>ia*(i-p.b),EN)},
+ enc:(t,p)=>mapAlpha(t,i=>p.a*i+ +p.b,EN),
+ brute:t=>{const r=[];for(let a=1;a<26;a++){const ia=inv(a,26);if(ia==null)continue;for(let b=0;b<26;b++)r.push({label:`a=${a} b=${b}`,text:mapAlpha(t,i=>ia*(i-b),EN)})}return r}});
+add('subst','Проста заміна (ключ)','Шифри зсуву','Ключ — 26 літер, на які замінюється алфавіт a–z.',{params:[{id:'key',label:'Ключ (26 літер)',type:'text',def:'qwertyuiopasdfghjklzxcvbnm'}],
+ dec:(t,p)=>{const k=p.key.toLowerCase();return k.length!=26?'Потрібно 26 літер':[...t].map(c=>{const lo=c.toLowerCase(),j=k.indexOf(lo);return j<0||!EN.includes(lo)?c:(c!==lo?EN[j].toUpperCase():EN[j])}).join('')},
+ enc:(t,p)=>{const k=p.key.toLowerCase();return k.length!=26?'Потрібно 26 літер':[...t].map(c=>{const lo=c.toLowerCase(),j=EN.indexOf(lo);return j<0?c:(c!==lo?k[j].toUpperCase():k[j])}).join('')}});
+const BIG='th he in er an re on at en nd ti es or te of ed is it al ar st to nt ng se ha as ou io le ve co me de hi ri ro ic ne ea ra ce li ch ll be ma si om ur'.split(' ');
+function bigr(s){let n=0;for(let i=0;i<s.length-1;i++)if(BIG.includes(s[i]+s[i+1]))n++;return n}
+add('substsolve','Автопідбір простої заміни','Шифри зсуву','Пошук ключа сходженням на гору. Потрібно від 150 літер англійського тексту.',{
+ brute:t=>{const lo=t.toLowerCase();const L=[...lo].filter(c=>EN.includes(c)).join('');if(L.length<60)return[];
+  const cnt={};for(const c of L)cnt[c]=(cnt[c]||0)+1;
+  const byF=[...EN].sort((a,b)=>(cnt[b]||0)-(cnt[a]||0));const eng='etaoinshrdlcumwfgypbvkjxqz';
+  const dec=(m)=>[...L].map(c=>m[c]).join('');
+  const fit=m=>{const s=dec(m);let w=0;for(const x of['the','and','ing','ion','ent'])w+=s.split(x).length-1;return bigr(s)+w*2};
+  let best=null,bs=-1;
+  for(let r=0;r<6;r++){const m={};byF.forEach((c,i)=>m[c]=eng[i]);const ks=Object.keys(m);
+   if(r)for(let i=0;i<8;i++){const a=ks[Math.random()*26|0],b=ks[Math.random()*26|0];[m[a],m[b]]=[m[b],m[a]]}
+   let cur=fit(m);
+   for(let it=0;it<2500;it++){const a=ks[Math.random()*26|0],b=ks[Math.random()*26|0];if(a==b)continue;[m[a],m[b]]=[m[b],m[a]];const f=fit(m);if(f>=cur)cur=f;else[m[a],m[b]]=[m[b],m[a]]}
+   if(cur>bs){bs=cur;best={...m}}}
+  const out=[...t].map(c=>{const l=c.toLowerCase();if(!EN.includes(l))return c;const x=best[l];return c!==l?x.toUpperCase():x}).join('');
+  return[{label:'ключ '+EN.split('').map(c=>Object.keys(best).find(k=>best[k]==c)||'?').join(''),text:out}]}});
+// ---------- Поліалфавітні ----------
+function vig(t,p,sign){const al=alphaOf(p),k=clean(p.key,al).map(c=>al.indexOf(c));if(!k.length)return'Порожній ключ';return mapAlpha(t,(i,n)=>i+sign*k[n%k.length],al)}
+function vigBreak(t,al=EN,variant='vig'){
+  const L=[...t.toLowerCase()].filter(c=>al.includes(c)).map(c=>al.indexOf(c));const n=al.length;const res=[];
+  if(L.length<20)return res;
+  for(let len=2;len<=Math.min(14,L.length>>1);len++){
+    const key=[];
+    for(let j=0;j<len;j++){const col=L.filter((_,i)=>i%len==j);let bs=1e9,bk=0;
+      for(let s=0;s<n;s++){const cnt=new Array(n).fill(0);for(const x of col)cnt[mod(x-s,n)]++;let chi=0;
+        const F=al==EN?FREQ.en:FREQ.uk;for(let c=0;c<n;c++){const e=(F[al[c]]||.05)/100*col.length;chi+=(cnt[c]-e)**2/Math.max(e,.3)}
+        if(chi<bs){bs=chi;bk=s}}
+      key.push(bk)}
+    const ks=key.map(x=>al[x]).join('');
+    res.push({label:`довжина ключа ${len}, ключ «${ks}»`,text:mapAlpha(t,(i,k)=>i-key[k%len],al)});
+  }
+  return res}
+add('vigenere','Віжинер','Поліалфавітні','Цезар із ключовим словом. Брутфорс шукає довжину і літери ключа за частотами.',{params:[ALPHA_P,KEY_P('lemon')],dec:(t,p)=>vig(t,p,-1),enc:(t,p)=>vig(t,p,1),
+ brute:t=>[...vigBreak(t,EN).map(r=>({...r,label:'EN '+r.label})),...vigBreak(t,UK).map(r=>({...r,label:'UK '+r.label}))]});
+add('beaufort','Бофор','Поліалфавітні','C = K − P. Шифрування і розшифрування збігаються.',{params:[ALPHA_P,KEY_P('lemon')],
+ dec:(t,p)=>{const al=alphaOf(p),k=clean(p.key,al).map(c=>al.indexOf(c));return k.length?mapAlpha(t,(i,n)=>k[n%k.length]-i,al):'Порожній ключ'}});
+ciphers.at(-1).enc=ciphers.at(-1).dec;
+add('varbeaufort','Варіант Бофора','Поліалфавітні','P = C + K.',{params:[ALPHA_P,KEY_P('lemon')],dec:(t,p)=>vig(t,p,1),enc:(t,p)=>vig(t,p,-1)});
+add('autokey','Автоключ','Поліалфавітні','Ключ продовжується самим відкритим текстом.',{params:[ALPHA_P,KEY_P('queenly')],
+ dec:(t,p)=>{const al=alphaOf(p);const k=clean(p.key,al).map(c=>al.indexOf(c));if(!k.length)return'Порожній ключ';const ks=[...k];let o='',n=0;
+  for(const ch of t){const lo=ch.toLowerCase(),i=al.indexOf(lo);if(i<0){o+=ch;continue}const pi=mod(i-ks[n],al.length);ks.push(pi);n++;o+=ch!==lo?al[pi].toUpperCase():al[pi]}return o},
+ enc:(t,p)=>{const al=alphaOf(p);const k=clean(p.key,al).map(c=>al.indexOf(c));if(!k.length)return'Порожній ключ';const ks=[...k];let o='',n=0;
+  for(const ch of t){const lo=ch.toLowerCase(),i=al.indexOf(lo);if(i<0){o+=ch;continue}ks.push(i);o+=al[mod(i+ks[n++],al.length)]}return o}});
+add('gronsfeld','Гронсфельд','Поліалфавітні','Віжинер із цифровим ключем.',{params:[{id:'key',label:'Цифровий ключ',type:'text',def:'31415'}],
+ dec:(t,p)=>{const k=[...p.key].filter(c=>/\d/.test(c)).map(Number);return k.length?mapAlpha(t,(i,n)=>i-k[n%k.length],EN):'Порожній ключ'},
+ enc:(t,p)=>{const k=[...p.key].filter(c=>/\d/.test(c)).map(Number);return k.length?mapAlpha(t,(i,n)=>i+k[n%k.length],EN):'Порожній ключ'}});
+add('porta','Порта','Поліалфавітні','Ключ задає одну з 13 взаємних таблиць.',{params:[KEY_P('fortify')],
+ dec:(t,p)=>{const k=clean(p.key,EN).map(c=>EN.indexOf(c)>>1);if(!k.length)return'Порожній ключ';
+  return mapAlpha(t,(i,n)=>{const s=k[n%k.length];return i<13?13+mod(i+s,13):mod(i-13-s,13)},EN)}});
+ciphers.at(-1).enc=ciphers.at(-1).dec;
+add('xorkey','XOR з ключем','Поліалфавітні','Вхід — hex або base64, результат — текст.',{params:[KEY_P('key')],
+ dec:(t,p)=>{const b=toBytes(t);if(!b)return'Вхід має бути hex або base64';const k=u8(p.key);if(!k.length)return'Порожній ключ';return fromBytes(b.map((x,i)=>x^k[i%k.length]))}});
+add('xor1','XOR одним байтом (брутфорс)','Поліалфавітні','Перебір усіх 255 ключів для hex/base64 входу.',{
+ brute:t=>{const b=toBytes(t);if(!b)return[];const r=[];for(let k=1;k<256;k++)r.push({label:'ключ 0x'+k.toString(16).padStart(2,'0'),text:fromBytes(b.map(x=>x^k))});return r}});
+function toBytes(t){const s=t.replace(/\s+/g,'');
+  if(/^([0-9a-fA-F]{2})+$/.test(s))return s.match(/../g).map(h=>parseInt(h,16));
+  if(/^[A-Za-z0-9+/_-]+={0,2}$/.test(s)&&s.length>=4){try{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/'));return[...b].map(c=>c.charCodeAt(0))}catch(e){}}
+  return null}
+// ---------- Транспозиція ----------
+add('reverse','Реверс тексту','Транспозиція','Текст записаний навпаки.',{auto:1,dec:t=>[...t].reverse().join(''),enc:t=>[...t].reverse().join('')});
+add('revwords','Реверс кожного слова','Транспозиція','Літери в кожному слові навпаки.',{auto:1,dec:t=>t.replace(/\S+/g,w=>[...w].reverse().join('')),enc:t=>t.replace(/\S+/g,w=>[...w].reverse().join(''))});
+add('revorder','Слова у зворотному порядку','Транспозиція','Порядок слів навпаки.',{auto:1,dec:t=>t.split(/\s+/).reverse().join(' '),enc:t=>t.split(/\s+/).reverse().join(' ')});
+function railDec(t,r,off=0){const c=[...t],n=c.length;if(r<2||r>=n)return t;const cyc=2*(r-1);const row=i=>{const k=mod(i+off,cyc);return k<r?k:cyc-k};
+  const idx=[...Array(n).keys()].sort((a,b)=>row(a)-row(b)||a-b);const o=[];idx.forEach((pos,j)=>o[pos]=c[j]);return o.join('')}
+function railEnc(t,r){const c=[...t],n=c.length;if(r<2)return t;const cyc=2*(r-1);const row=i=>{const k=i%cyc;return k<r?k:cyc-k};
+  return [...c.keys()].sort((a,b)=>row(a)-row(b)||a-b).map(i=>c[i]).join('')}
+add('rail','Огорожа (Rail Fence)','Транспозиція','Текст записаний зигзагом по рейках.',{params:[{id:'r',label:'Рейок',type:'number',def:3},{id:'off',label:'Зсув',type:'number',def:0}],
+ dec:(t,p)=>railDec(t,+p.r,+p.off),enc:(t,p)=>railEnc(t,+p.r),
+ brute:t=>{const r=[];for(let k=2;k<=12;k++)r.push({label:k+' рейок',text:railDec(t,k)});return r}});
+function scyDec(t,d){const c=[...t],n=c.length;const cols=Math.ceil(n/d);const o=[];for(let i=0;i<n;i++){const r=i%cols,k=Math.floor(i/cols);o.push(c[r*d+k])}return o.filter(x=>x!==undefined).join('')}
+add('scytale','Сцитала','Транспозиція','Стрічка намотана на стрижень заданого діаметра.',{params:[{id:'d',label:'Рядків (діаметр)',type:'number',def:3}],
+ dec:(t,p)=>{const d=+p.d,c=[...t],n=c.length;if(d<2)return t;const cols=Math.ceil(n/d);const g=[];for(let i=0;i<n;i++)g[(i%d)*cols+Math.floor(i/d)]=c[i];return g.join('')},
+ enc:(t,p)=>{const d=+p.d,c=[...t];let o='';const cols=Math.ceil(c.length/d);for(let i=0;i<d;i++)for(let j=0;j<cols;j++)if(c[j*d+i]!==undefined)o+=c[j*d+i];return o},
+ brute:t=>{const r=[];const n=[...t].length;for(let d=2;d<=Math.min(20,n>>1);d++){const cols=Math.ceil(n/d);const c=[...t];let o='';for(let i=0;i<d;i++)for(let j=0;j<cols;j++){const x=c[j*d+i];if(x!==undefined)o+=x}r.push({label:'діаметр '+d,text:o})}return r}});
+function colDec(t,key){const c=[...t],n=c.length,w=key.length;if(!w)return t;const h=Math.ceil(n/w);const order=[...key].map((k,i)=>[k,i]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:a[1]-b[1]).map(x=>x[1]);
+  const full=n%w||w;const lens=Array(w).fill(0).map((_,col)=>col<full||n%w==0?h:h-1);const cols=[];let p=0;for(const col of order){cols[col]=c.slice(p,p+lens[col]);p+=lens[col]}
+  let o='';for(let r=0;r<h;r++)for(let col=0;col<w;col++)if(cols[col][r]!==undefined)o+=cols[col][r];return o}
+add('columnar','Колонкова транспозиція','Транспозиція','Стовпці переставлені за алфавітним порядком ключа.',{params:[KEY_P('zebras')],dec:(t,p)=>colDec(t,p.key.toLowerCase()),
+ enc:(t,p)=>{const k=p.key.toLowerCase(),c=[...t],w=k.length;const order=[...k].map((x,i)=>[x,i]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:a[1]-b[1]).map(x=>x[1]);let o='';for(const col of order)for(let i=col;i<c.length;i+=w)o+=c[i];return o},
+ brute:t=>{const r=[];for(let w=2;w<=6;w++){const perms=[];(function g(a,rest){if(!rest.length)perms.push(a);rest.forEach((x,i)=>g([...a,x],rest.filter((_,j)=>j!=i)))})([],[...Array(w).keys()]);
+  for(const pm of perms){const key=[...Array(w)].map((_,i)=>String.fromCharCode(97+pm.indexOf(i)));r.push({label:'перестановка '+pm.map(x=>x+1).join(''),text:colDec(t,key.join(''))})}}return r}});
+add('playfair','Плейфер','Блокові','Біграми в квадраті 5×5 (I=J).',{params:[KEY_P('playfair example')],
+ dec:(t,p)=>{const k=[...new Set((p.key.toLowerCase().replace(/j/g,'i')+EN.replace('j','')).split('').filter(c=>EN.includes(c)))];const L=[...t.toLowerCase().replace(/j/g,'i')].filter(c=>EN.includes(c));let o='';
+  for(let i=0;i+1<L.length;i+=2){const a=k.indexOf(L[i]),b=k.indexOf(L[i+1]);let ra=a/5|0,ca=a%5,rb=b/5|0,cb=b%5;
+   if(ra==rb){ca=mod(ca-1,5);cb=mod(cb-1,5)}else if(ca==cb){ra=mod(ra-1,5);rb=mod(rb-1,5)}else[ca,cb]=[cb,ca];o+=k[ra*5+ca]+k[rb*5+cb]}return o}});
+add('polybius','Квадрат Полібія','Блокові','Пари цифр 1–5 задають літеру в квадраті 5×5.',{params:[{id:'key',label:'Ключ квадрата (необов.)',type:'text',def:''}],
+ dec:(t,p)=>{const k=[...new Set((p.key.toLowerCase()+EN.replace('j','')).replace(/j/g,'i').split('').filter(c=>EN.includes(c)))];const d=t.replace(/\D/g,'');let o='';for(let i=0;i+1<d.length;i+=2){const r=d[i]-1,c=d[i+1]-1;o+=k[r*5+c]||'?'}return o}});
+add('tap','Тап-код','Блокові','Серії ударів: рядок і стовпець у квадраті 5×5 (K=C).',{auto:1,
+ dec:t=>{const al='abcdefghijlmnopqrstuvwxyz';return t.trim().split(/\s{2,}|\/|\|/).map(w=>w.trim().split(/\s+/).reduce((o,g,i,a)=>{if(i%2)return o;const r=(g.match(/[.•*]/g)||g.match(/\d/g)||[]).length||+g,c=((a[i+1]||'').match(/[.•*]/g)||[]).length||+a[i+1];return o+(al[(r-1)*5+c-1]||'?')},'')).join(' ')}});
+// ---------- Кодування ----------
+function b64d(t){const s=t.replace(/\s+/g,'').replace(/-/g,'+').replace(/_/g,'/');try{const b=atob(s);return fromBytes([...b].map(c=>c.charCodeAt(0)))}catch(e){return null}}
+add('base64','Base64','Кодування','Стандартне Base64 (і URL-safe).',{auto:1,dec:t=>b64d(t)??'Некоректний Base64',enc:t=>btoa(String.fromCharCode(...u8(t)))});
+add('base32','Base32','Кодування','RFC 4648, алфавіт A–Z і 2–7.',{auto:1,
+ dec:t=>{const s=t.toUpperCase().replace(/[\s=]/g,'');let bits='';for(const c of s){const i=B32.indexOf(c);if(i<0)return'Некоректний Base32';bits+=i.toString(2).padStart(5,'0')}const b=[];for(let i=0;i+8<=bits.length;i+=8)b.push(parseInt(bits.slice(i,i+8),2));return fromBytes(b)},
+ enc:t=>{let bits='';for(const b of u8(t))bits+=b.toString(2).padStart(8,'0');let o='';for(let i=0;i<bits.length;i+=5)o+=B32[parseInt(bits.slice(i,i+5).padEnd(5,'0'),2)];return o+'='.repeat(mod(-o.length,8))}});
+add('base58','Base58','Кодування','Алфавіт Bitcoin без 0, O, I, l.',{auto:1,
+ dec:t=>{let n=0n;for(const c of t.trim()){const i=B58.indexOf(c);if(i<0)return'Некоректний Base58';n=n*58n+BigInt(i)}const b=[];while(n>0n){b.unshift(Number(n&255n));n>>=8n}for(const c of t.trim()){if(c=='1')b.unshift(0);else break}return fromBytes(b)}});
+add('base16','Hex','Кодування','Шістнадцяткові байти.',{auto:1,dec:t=>{const s=t.replace(/0x|\\x|[\s,:-]/gi,'');return/^([0-9a-f]{2})+$/i.test(s)?fromBytes(s.match(/../g).map(h=>parseInt(h,16))):'Некоректний hex'},
+ enc:t=>[...u8(t)].map(b=>b.toString(16).padStart(2,'0')).join(' ')});
+add('binary','Двійковий','Кодування','8-бітні групи з 0 і 1.',{auto:1,dec:t=>{const s=t.replace(/[^01]/g,'');return s.length&&s.length%8==0?fromBytes(s.match(/.{8}/g).map(b=>parseInt(b,2))):'Некоректний двійковий код'},
+ enc:t=>[...u8(t)].map(b=>b.toString(2).padStart(8,'0')).join(' ')});
+add('octal','Вісімковий','Кодування','Коди символів у системі з основою 8.',{auto:1,dec:t=>{const g=t.trim().split(/[\s,]+/);return g.every(x=>/^[0-7]{1,3}$/.test(x))?fromBytes(g.map(x=>parseInt(x,8))):'Некоректний octal'},enc:t=>[...u8(t)].map(b=>b.toString(8)).join(' ')});
+add('decimal','Десяткові коди ASCII','Кодування','Числа, розділені пробілами або комами.',{auto:1,dec:t=>{const g=t.trim().split(/[\s,;]+/);return g.every(x=>/^\d{1,5}$/.test(x))?String.fromCodePoint(...g.map(Number)):'Некоректні числа'},enc:t=>[...t].map(c=>c.codePointAt(0)).join(' ')});
+add('a1z26','A1Z26','Кодування','Числа 1–26 як порядкові номери літер.',{auto:1,dec:t=>t.replace(/\d+/g,n=>+n>=1&&+n<=26?EN[n-1]:n).replace(/[-\s]+(?=[a-z])/g,m=>m.includes(' ')?' ':''),
+ enc:t=>[...t.toLowerCase()].map(c=>EN.includes(c)?EN.indexOf(c)+1:c).join(' ')});
+add('morse','Морзе','Кодування','Крапки та тире. Слова розділяють / або трьома пробілами.',{auto:1,
+ dec:t=>{if(/[^.\-\s/|_•–—]/.test(t))return'Некоректний код Морзе';return t.replace(/[•]/g,'.').replace(/[–—_]/g,'-').trim().split(/\s*[/|]\s*|\s{3,}/).map(w=>w.split(/\s+/).map(c=>MORSE_R[c]||'?').join('')).join(' ')},
+ enc:t=>[...t.toLowerCase()].map(c=>c==' '?'/':MORSE[c]||'').filter(x=>x).join(' ')});
+add('bacon','Бекон','Кодування','Групи по 5 символів A/B (або 0/1) — літера.',{auto:1,
+ dec:t=>{const s=t.toLowerCase().replace(/[^ab01]/g,'').replace(/0/g,'a').replace(/1/g,'b');if(s.length<5)return'Некоректний код Бекона';let o='';for(let i=0;i+5<=s.length;i+=5){const n=parseInt(s.slice(i,i+5).replace(/a/g,0).replace(/b/g,1),2);o+=n<26?EN[n]:'?'}return o}});
+add('nato','Фонетичний алфавіт NATO','Кодування','Alfa Bravo Charlie… → ABC.',{auto:1,dec:t=>t.toLowerCase().split(/[\s,-]+/).map(w=>{const i=NATO.indexOf(w==='juliet'?'juliett':w);return i>=0?EN[i]:/^\d$/.test(w)?w:w==='x-ray'?'x':'?'}).join(''),enc:t=>[...t.toLowerCase()].map(c=>EN.includes(c)?NATO[EN.indexOf(c)]:c).join(' ')});
+add('url','URL-кодування','Кодування','%D0%9F… → текст.',{auto:1,dec:t=>{try{return decodeURIComponent(t.replace(/\+/g,' '))}catch(e){return'Некоректне %-кодування'}},enc:t=>encodeURIComponent(t)});
+add('html','HTML-сутності','Кодування','&#1087; &amp; → символи.',{auto:1,dec:t=>t.replace(/&#x([0-9a-f]+);?/gi,(_,h)=>String.fromCodePoint(parseInt(h,16))).replace(/&#(\d+);?/g,(_,d)=>String.fromCodePoint(+d)).replace(/&(amp|lt|gt|quot|apos|nbsp);/g,(_,e)=>({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '}[e])),
+ enc:t=>[...t].map(c=>c.codePointAt(0)>127?'&#'+c.codePointAt(0)+';':c).join('')});
+add('uni','Unicode-escape','Кодування','\\u0041 і U+0041 → символи.',{auto:1,dec:t=>t.replace(/\\u\{?([0-9a-f]{1,6})\}?|U\+([0-9a-f]{4,6})/gi,(_,a,b)=>String.fromCodePoint(parseInt(a||b,16))),enc:t=>[...t].map(c=>'\\u'+c.codePointAt(0).toString(16).padStart(4,'0')).join('')});
+add('leet','Leetspeak','Кодування','Цифри та знаки замість літер: 7h3 → the.',{auto:1,dec:t=>[...t].map(c=>LEET[c]||c).join('')});
+// ---------- Розкладки ----------
+const EN_K='qwertyuiop[]asdfghjkl;\'zxcvbnm,./`',UK_K='йцукенгшщзхїфівапролджєячсмитьбю.\'';
+add('layout','Неправильна розкладка EN↔UK','Розкладки','Текст набраний не в тій розкладці: ghbdsn → привіт.',{auto:1,
+ dec:t=>{const e=t.toLowerCase();const toUk=[...t].map(c=>{const i=EN_K.indexOf(c.toLowerCase());return i<0?c:(c!==c.toLowerCase()?UK_K[i].toUpperCase():UK_K[i])}).join('');
+  const toEn=[...t].map(c=>{const i=UK_K.indexOf(c.toLowerCase());return i<0?c:(c!==c.toLowerCase()?EN_K[i].toUpperCase():EN_K[i])}).join('');
+  return score(toEn)>score(toUk)?toEn:toUk}});
+add('kbshift','Зсув на клавіатурі (QWERTY)','Розкладки','Кожна літера замінена сусідньою клавішею.',{params:[{id:'dir',label:'Напрям',type:'select',opts:[['-1','Ліворуч'],['1','Праворуч']],def:'1'}],
+ dec:(t,p)=>{const d=-p.dir;return[...t].map(c=>{const lo=c.toLowerCase();for(const r of KEYB){const i=r.indexOf(lo);if(i>=0){const x=r[mod(i+d,r.length)];return c!==lo?x.toUpperCase():x}}return c}).join('')},
+ brute:t=>[-1,1].map(d=>({label:d<0?'вліво':'вправо',text:[...t].map(c=>{const lo=c.toLowerCase();for(const r of KEYB){const i=r.indexOf(lo);if(i>=0){const x=r[mod(i+d,r.length)];return c!==lo?x.toUpperCase():x}}return c}).join('')}))});
+add('translit','Кирилиця → латиниця (чернетка)','Розкладки','Просте транслітерування для перевірки.',{auto:0,dec:t=>t.replace(/[а-яіїєґ]/gi,c=>{const m={а:'a',б:'b',в:'v',г:'h',ґ:'g',д:'d',е:'e',є:'ye',ж:'zh',з:'z',и:'y',і:'i',ї:'yi',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',ь:'',ю:'yu',я:'ya'};const r=m[c.toLowerCase()];return c!==c.toLowerCase()?r[0].toUpperCase()+r.slice(1):r})});
+// ---------- Інтерфейс ----------
+const $=id=>document.getElementById(id);
+const ERR=/^(Некоректн|Порожній|Потрібно|Вхід має|a має)/;
+let cur=ciphers[0],vals={};
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function safe(fn){try{const r=fn();return typeof r=='string'?r:r==null?'':String(r)}catch(e){return'Некоректний вхід'}}
+function renderList(){
+  const q=$('q').value.toLowerCase();let h='',g='';
+  for(const c of ciphers){if(q&&!(c.name+c.group+c.desc).toLowerCase().includes(q))continue;
+    if(c.group!=g){g=c.group;h+=`<div class="grp">${g}</div>`}
+    h+=`<button class="item${c===cur?' on':''}" data-id="${c.id}">${esc(c.name)}</button>`}
+  $('cl').innerHTML=h||'<div class="hint" style="padding:8px">Нічого не знайдено</div>';
+  $('count').textContent=ciphers.length+' шифрів і кодувань';
+}
+function selectCipher(c){
+  cur=c;vals={};$('cn').textContent=c.name;$('cd').textContent=c.desc;
+  $('params').innerHTML=(c.params||[]).map(p=>{vals[p.id]=p.def;
+    const f=p.type=='select'?`<select id="p_${p.id}">${p.opts.map(o=>`<option value="${o[0]}"${o[0]==p.def?' selected':''}>${o[1]}</option>`).join('')}</select>`
+      :`<input id="p_${p.id}" type="${p.type=='number'?'number':'text'}" value="${esc(p.def)}" spellcheck="false">`;
+    return`<div><label class="lbl" for="p_${p.id}">${p.label}</label>${f}</div>`}).join('');
+  for(const p of c.params||[]){$('p_'+p.id).addEventListener('input',e=>{vals[p.id]=e.target.value;run()})}
+  $('enc').hidden=!c.enc;$('run').hidden=!c.dec;
+  renderList();run();
+}
+function box(title,items,note){
+  $('outwrap').innerHTML=(note?`<div class="hint">${note}</div>`:'')+`<div class="res">${items.map(r=>resHtml(r)).join('')}</div>`;
+}
+function resHtml(r){
+  const pct=r.score==null?'':`<span><span class="bar"><i style="width:${Math.max(3,Math.min(100,(r.score+40)*1.4))}%"></i></span> ${r.score.toFixed(1)}</span>`;
+  return`<div class="r"><div class="h"><b>${esc(r.label)}</b>${pct}</div><div class="t">${esc(r.text)}</div><div class="row" style="margin-top:6px"><button data-copy>Копіювати</button><button data-use>У вхід</button></div></div>`}
+function run(){
+  const t=$('inp').value;const items=[];
+  if(cur.dec)items.push({label:'Розшифровано',text:safe(()=>cur.dec(t,vals))});
+  let note='';
+  if(cur.brute){const b=document.createElement('div');}
+  box('',items,'');
+  if(cur.brute||cur.auto){$('outwrap').insertAdjacentHTML('afterbegin',`<div class="row" style="margin-bottom:10px">${cur.brute?'<button class="primary" id="bf">Брутфорс цього шифру</button>':''}<span class="hint">${cur.brute?'Перебір ключів з оцінкою схожості на мову.':'Ключ не потрібен.'}</span></div>`);
+    const bf=$('bf');if(bf)bf.onclick=()=>{
+      bf.textContent='Рахую…';setTimeout(()=>{
+        const res=cur.brute($('inp').value).map(r=>({...r,score:score(r.text)})).sort((a,b)=>b.score-a.score).slice(0,25);
+        box('',res,`Показано ${res.length} найкращих варіантів.`);
+        $('outwrap').insertAdjacentHTML('afterbegin','<div class="row" style="margin-bottom:10px"><button id="back">← Назад</button></div>');$('back').onclick=run},20)}}
+}
+function autoCrack(){
+  const t=$('inp').value;if(!t.trim()){return}
+  $('outwrap').innerHTML='<div class="hint">Перебираю шифри…</div>';
+  setTimeout(()=>{
+    const seen=new Set([t]);let cands=[];
+    const push=(label,text,depth)=>{if(!text||ERR.test(text)||seen.has(text))return;seen.add(text);cands.push({label,text,score:score(text),depth})};
+    for(const c of ciphers){
+      if(c.auto&&c.dec)push(c.name,safe(()=>c.dec(t,{})),1);
+      if(c.brute)try{for(const r of c.brute(t))push(`${c.name} · ${r.label}`,r.text,1)}catch(e){}}
+    cands.sort((a,b)=>b.score-a.score);
+    // другий прохід: безключові декодери поверх найкращих
+    for(const base of cands.slice(0,6).slice()){for(const c of ciphers){if(!c.auto||!c.dec)continue;push(`${base.label} → ${c.name}`,safe(()=>c.dec(base.text,{})),2)}}
+    cands.sort((a,b)=>b.score-a.score);
+    const base=score(t);
+    const top=cands.slice(0,20);
+    $('cn').textContent='Авто-злам';$('cd').textContent='Усі безключові шифри, брутфорс Цезаря, Афінного, Віжинера, Rail Fence, XOR та інших.';
+    $('params').innerHTML='';
+    $('outwrap').innerHTML=`<div class="hint">Перевірено ${cands.length} варіантів. Оцінка вхідного тексту: ${base.toFixed(1)}. Чим вища оцінка, тим схожіший результат на справжній текст (англійською чи українською).</div><div class="res" style="margin-top:8px">${top.map(resHtml).join('')}</div>`;
+    document.querySelectorAll('.item.on').forEach(e=>e.classList.remove('on'));
+  },30)}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.classList.contains('item')){selectCipher(ciphers.find(c=>c.id==b.dataset.id))}
+  const r=b.closest('.r');
+  if(b.dataset.copy!==undefined){const txt=r.querySelector('.t').textContent;
+    const fb=()=>{const s=window.getSelection(),g=document.createRange();g.selectNodeContents(r.querySelector('.t'));s.removeAllRanges();s.addRange(g)};
+    (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{b.textContent='Скопійовано'}).catch(fb)}
+  if(b.dataset.use!==undefined){$('inp').value=r.querySelector('.t').textContent;run()}
+});
+$('auto').onclick=autoCrack;
+$('run').onclick=run;
+$('enc').onclick=()=>{if(cur.enc){$('outwrap').innerHTML=`<div class="res">${resHtml({label:'Зашифровано',text:safe(()=>cur.enc($('inp').value,vals))})}</div>`}};
+$('swap').onclick=()=>{const t=$('outwrap').querySelector('.r .t');if(t){$('inp').value=t.textContent;run()}};
+$('inp').addEventListener('input',()=>{if(cur&&$('p_'+((cur.params||[])[0]||{}).id)||true)run()});
+$('q').addEventListener('input',renderList);
+selectCipher(ciphers[0]);
+autoCrack();
+</script>
+
+</body></html>
